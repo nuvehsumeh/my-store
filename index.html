@@ -162,99 +162,87 @@
       document.getElementById("total").textContent = "Total: " + money(total);
     }
 
-    function placeOrder() {
-      const name = document.getElementById("customerName").value.trim();
-      const phone = document.getElementById("phone").value.trim();
-      const address = document.getElementById("address").value.trim();
+    async function placeOrder() {
+  const name = document.getElementById("customerName").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const address = document.getElementById("address").value.trim();
 
-      if (!cart.length) {
-        alert("Please add at least one product to your cart.");
-        return;
-      }
+  if (!cart.length) {
+    alert("Please add at least one product to your cart.");
+    return;
+  }
 
-      if (!name || !phone || !address) {
-        alert("Please enter your name, phone number, and address.");
-        return;
-      }
+  if (!name || !phone || !address) {
+    alert("Please enter your name, phone number, and address.");
+    return;
+  }
 
-      const items = cart.map(item =>
-        `- ${item.name} × ${item.quantity}: ${money(item.price * item.quantity)}`
-      );
+  const button = document.querySelector('button[onclick="placeOrder()"]');
+  button.disabled = true;
+  button.textContent = "Submitting order...";
 
-      const total = cart.reduce(
-        (sum, item) => sum + item.price * item.quantity, 0
-      );
+  const orderId = "ORD-" + Date.now() + "-" +
+    Math.random().toString(36).slice(2, 7).toUpperCase();
 
-      const message = [
-        "Hello! I would like to place an order.",
-        "",
-        ...items,
-        "",
-        `Product total: ${money(total)}`,
-        "",
-        `Name: ${name}`,
-        `Phone: ${phone}`,
-        `Island and address: ${address}`,
-        "",
-        "Please confirm availability, delivery charges and payment details."
-      ].join("\n");
+  const total = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity, 0
+  );
 
-      const url =
-        `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  const order = {
+    orderId,
+    name,
+    phone,
+    address,
+    items: cart,
+    total
+  };
 
-      window.open(url, "_blank");
-    }
+  const itemLines = cart.map(item =>
+    `- ${item.name} × ${item.quantity}: ${money(item.price * item.quantity)}`
+  );
 
-    function showProducts(rows) {
-      const container = document.getElementById("products");
-      const status = document.getElementById("status");
-      let count = 0;
+  const message = [
+    "Hello! I would like to place an order.",
+    `Order ID: ${orderId}`,
+    "",
+    ...itemLines,
+    "",
+    `Product total: ${money(total)}`,
+    "",
+    `Name: ${name}`,
+    `Phone: ${phone}`,
+    `Island and address: ${address}`,
+    "",
+    "Please confirm availability, delivery charges and payment details."
+  ].join("\n");
 
-      rows.forEach(row => {
-        const name = (row.name || "").trim();
-        const price = Number(row.price);
+  try {
+    // "no-cors" allows a simple browser request, but the response is opaque:
+    // the website cannot read it to verify that the row was saved.
+    await fetch(ORDER_SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify(order)
+    });
+  } catch (error) {
+    alert(
+      "We could not submit the order to the store system. " +
+      "Please send the order through WhatsApp so the shop can help you."
+    );
+  }
 
-        if (!name || !row.price || !Number.isFinite(price) || price < 0) {
-          return;
-        }
+  const whatsappUrl =
+    `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 
-        const card = document.createElement("article");
-        card.className = "card";
+  // Open WhatsApp in the current tab to avoid popup blockers.
+  window.location.href = whatsappUrl;
 
-        if (row.image && row.image.trim()) {
-          const image = document.createElement("img");
-          image.src = row.image.trim();
-          image.alt = name;
-          card.appendChild(image);
-        }
-
-        const title = document.createElement("h3");
-        title.textContent = name;
-
-        const priceText = document.createElement("p");
-        priceText.textContent = money(price);
-
-        const button = document.createElement("button");
-        button.textContent = "Add to cart";
-        button.onclick = () => addToCart(name, price);
-
-        card.append(title, priceText, button);
-        container.appendChild(card);
-        count++;
-      });
-
-      status.textContent = count ? "" : "No valid products found.";
-    }
-
-    Papa.parse(SHEET_URL, {
-      download: true,
-      header: true,
-      skipEmptyLines: true,
-      complete: results => showProducts(results.data),
-      error: () => {
-        document.getElementById("status").textContent =
-          "Could not load products. Check that the Google Sheet CSV is published.";
-      }
+  button.disabled = false;
+  button.textContent = "Place order on WhatsApp";
+}
     });
 
     renderCart();
